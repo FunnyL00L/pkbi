@@ -7,35 +7,232 @@ import {
 
 export const ADMIN_RELAWAN_NAME = 'Admin Relawan PKBI Buleleng';
 
+export interface ManualSdRangePreset {
+  label: string;
+  sdValue: number;
+}
+
+export const STUNTING_SD_PRESET_RANGES: ManualSdRangePreset[] = [
+  { label: 'di bawah -3 SD', sdValue: -3.3 },
+  { label: '-3 s.d. -2 SD', sdValue: -2.5 },
+  { label: '-2 s.d. -1 SD', sdValue: -1.5 },
+  { label: '-2 s.d. 0 SD', sdValue: -1.0 },
+  { label: '-1 s.d. 0 SD', sdValue: -0.5 },
+  { label: '0 s.d. +1 SD', sdValue: 0.5 },
+  { label: '0 s.d. +2 SD', sdValue: 1.0 },
+  { label: '+2 s.d. +3 SD', sdValue: 2.5 },
+  { label: 'di atas +3 SD', sdValue: 3.3 },
+];
+
 /**
- * Calculates Body Mass Index (IMT = weightKg / (heightMeters^2)) rounded to 1 decimal place.
+ * Palette konstanta resmi grafik gabungan Stunting Manual SD:
+ * - BIRU: BB/U (Berat Badan menurut Umur)
+ * - HIJAU: PB/U (Panjang/Tinggi Badan menurut Umur)
+ * - KUNING: IMT/U (Indeks Massa Tubuh menurut Umur)
+ */
+export const STUNTING_SD_CHART_COLORS = {
+  bbu: '#2563eb', // Biru
+  pbu: '#16a34a', // Hijau
+  imtu: '#eab308', // Kuning
+} as const;
+
+export interface ManualMonthlyGrowthOptions {
+  monthLabel?: string;
+  bmi?: number;
+  sdBbu?: number;
+  sdPbu?: number;
+  sdImtu?: number;
+  sdBbuLabel?: string;
+  sdPbuLabel?: string;
+  sdImtuLabel?: string;
+}
+
+export interface ZeroBasedStuntingChartPoint {
+  month: number;
+  axisLabel: string;
+  fullLabel: string;
+  monthLabel?: string;
+  hasData: boolean;
+  weightKg: number | null;
+  heightCm: number | null;
+  bmi: number | null;
+  sdBbu: number | null;
+  sdPbu: number | null;
+  sdImtu: number | null;
+  sdBbuLabel?: string;
+  sdPbuLabel?: string;
+  sdImtuLabel?: string;
+}
+
+/**
+ * Calculates Body Mass Index (IMT = weightKg / (heightMeters^2)) rounded to 2 decimal places.
  */
 export function calculateBmi(weightKg: number, heightCm: number): number {
   if (!Number.isFinite(weightKg) || !Number.isFinite(heightCm) || heightCm <= 0 || weightKg <= 0) {
     return 0;
   }
   const heightM = heightCm / 100;
-  return Math.round((weightKg / (heightM * heightM)) * 10) / 10;
+  return Math.round((weightKg / (heightM * heightM)) * 100) / 100;
 }
 
 /**
- * Builds a single monthly growth measurement point for a child.
+ * Clamps and rounds a manual Standard Deviation (SD) numeric value safely within [-5, +5].
+ */
+export function clampManualSd(val: number | undefined | null): number | undefined {
+  if (typeof val !== 'number' || !Number.isFinite(val)) return undefined;
+  const clamped = Math.max(-5, Math.min(5, val));
+  return Math.round(clamped * 100) / 100;
+}
+
+/**
+ * Formats a numeric SD value cleanly (e.g. "+1.0 SD", "-2.5 SD", "0.0 SD").
+ */
+export function formatManualSdValue(sd: number | null | undefined): string {
+  if (typeof sd !== 'number' || !Number.isFinite(sd)) return '-';
+  const sign = sd > 0 ? '+' : '';
+  return `${sign}${sd.toFixed(1)} SD`;
+}
+
+/**
+ * Generates an Indonesian WHO SD range label when no custom label string is supplied.
+ */
+export function formatSdRangeLabel(sd: number | null | undefined): string {
+  if (typeof sd !== 'number' || !Number.isFinite(sd)) return '-';
+  if (sd < -3) return 'di bawah -3 SD';
+  if (sd < -2) return '-3 s.d. -2 SD';
+  if (sd < -1) return '-2 s.d. -1 SD';
+  if (sd < 0) return '-1 s.d. 0 SD';
+  if (sd <= 2) return '0 s.d. +2 SD';
+  if (sd <= 3) return '+2 s.d. +3 SD';
+  return 'di atas +3 SD';
+}
+
+/**
+ * Formats the display label for a recorded age point (e.g. "April (9 bln)" or "9 bln").
+ */
+export function formatGrowthAgeLabel(month: number, monthLabel?: string): string {
+  const cleanLabel = (monthLabel || '').trim();
+  return cleanLabel ? `${cleanLabel} (${month} bln)` : `Bln ${month}`;
+}
+
+/**
+ * Builds a single monthly growth measurement point supporting manual SD for BB/U, PB/U, and IMT/U.
+ * Preserves exact recorded age (0..72 months) and 2-decimal precision for weight & BMI.
  */
 export function buildMonthlyGrowthPoint(
   month: number,
   heightCm: number,
-  weightKg: number
+  weightKg: number,
+  options?: ManualMonthlyGrowthOptions
 ): StuntingChildMonthlyPoint {
-  const safeMonth = Math.max(1, Math.min(72, Math.round(month)));
-  const safeHeight = Math.round(heightCm * 10) / 10;
-  const safeWeight = Math.round(weightKg * 10) / 10;
-  return {
+  const safeMonth = Math.max(0, Math.min(72, Math.round(Number(month) || 0)));
+  const safeHeight = Math.round((Number(heightCm) || 0) * 100) / 100;
+  const safeWeight = Math.round((Number(weightKg) || 0) * 100) / 100;
+  const safeBmi =
+    typeof options?.bmi === 'number' && Number.isFinite(options.bmi) && options.bmi > 0
+      ? Math.round(options.bmi * 100) / 100
+      : calculateBmi(safeWeight, safeHeight);
+
+  const cleanMonthLabel = (options?.monthLabel || '').trim().slice(0, 40) || undefined;
+  const sdBbu = clampManualSd(options?.sdBbu);
+  const sdPbu = clampManualSd(options?.sdPbu);
+  const sdImtu = clampManualSd(options?.sdImtu);
+
+  const sdBbuLabel =
+    (options?.sdBbuLabel || '').trim().slice(0, 60) ||
+    (sdBbu !== undefined ? formatSdRangeLabel(sdBbu) : undefined);
+  const sdPbuLabel =
+    (options?.sdPbuLabel || '').trim().slice(0, 60) ||
+    (sdPbu !== undefined ? formatSdRangeLabel(sdPbu) : undefined);
+  const sdImtuLabel =
+    (options?.sdImtuLabel || '').trim().slice(0, 60) ||
+    (sdImtu !== undefined ? formatSdRangeLabel(sdImtu) : undefined);
+
+  const point: StuntingChildMonthlyPoint = {
     month: safeMonth,
-    label: `Bln ${safeMonth}`,
+    label: formatGrowthAgeLabel(safeMonth, cleanMonthLabel),
     heightCm: safeHeight,
     weightKg: safeWeight,
-    bmi: calculateBmi(safeWeight, safeHeight),
+    bmi: safeBmi,
   };
+
+  if (cleanMonthLabel) point.monthLabel = cleanMonthLabel;
+  if (sdBbu !== undefined) point.sdBbu = sdBbu;
+  if (sdPbu !== undefined) {
+    point.sdPbu = sdPbu;
+    point.zScore = sdPbu;
+  }
+  if (sdImtu !== undefined) point.sdImtu = sdImtu;
+  if (sdBbuLabel) point.sdBbuLabel = sdBbuLabel;
+  if (sdPbuLabel) point.sdPbuLabel = sdPbuLabel;
+  if (sdImtuLabel) point.sdImtuLabel = sdImtuLabel;
+
+  return point;
+}
+
+/**
+ * Builds a unified age-based chart dataset that ALWAYS starts from age 0 months (0 bln)
+ * on the X-axis, while ONLY plotting BB/U (Biru), PB/U (Hijau), and IMT/U (Kuning) SD values
+ * at ages where actual recorded measurements exist (months without data stay null).
+ */
+export function buildZeroBasedStuntingChartSeries(
+  points: StuntingChildMonthlyPoint[] | undefined
+): ZeroBasedStuntingChartPoint[] {
+  const validPoints = (points || [])
+    .filter((pt) => Number.isFinite(pt.month) && pt.month >= 0 && pt.month <= 72)
+    .sort((a, b) => a.month - b.month);
+
+  if (validPoints.length === 0) {
+    return [];
+  }
+
+  const byMonth = new Map<number, StuntingChildMonthlyPoint>();
+  for (const pt of validPoints) {
+    byMonth.set(Math.round(pt.month), pt);
+  }
+
+  const maxMonth = Math.max(...Array.from(byMonth.keys()));
+  const series: ZeroBasedStuntingChartPoint[] = [];
+
+  for (let m = 0; m <= maxMonth; m++) {
+    const rec = byMonth.get(m);
+    if (!rec) {
+      series.push({
+        month: m,
+        axisLabel: `${m} bln`,
+        fullLabel: `Usia ${m} bulan (belum ada pencatatan)`,
+        hasData: false,
+        weightKg: null,
+        heightCm: null,
+        bmi: null,
+        sdBbu: null,
+        sdPbu: null,
+        sdImtu: null,
+      });
+    } else {
+      const sdBbu = clampManualSd(rec.sdBbu) ?? null;
+      const sdPbu = clampManualSd(rec.sdPbu ?? rec.zScore) ?? null;
+      const sdImtu = clampManualSd(rec.sdImtu) ?? null;
+      series.push({
+        month: m,
+        axisLabel: `${m} bln`,
+        fullLabel: rec.monthLabel ? `${rec.monthLabel} (${m} bulan)` : `Usia ${m} bulan`,
+        monthLabel: rec.monthLabel,
+        hasData: true,
+        weightKg: rec.weightKg,
+        heightCm: rec.heightCm,
+        bmi: rec.bmi,
+        sdBbu,
+        sdPbu,
+        sdImtu,
+        sdBbuLabel: rec.sdBbuLabel || (sdBbu !== null ? formatSdRangeLabel(sdBbu) : undefined),
+        sdPbuLabel: rec.sdPbuLabel || (sdPbu !== null ? formatSdRangeLabel(sdPbu) : undefined),
+        sdImtuLabel: rec.sdImtuLabel || (sdImtu !== null ? formatSdRangeLabel(sdImtu) : undefined),
+      });
+    }
+  }
+
+  return series;
 }
 
 export interface ChildGrowthSummary {
@@ -70,9 +267,9 @@ export function summarizeChildGrowth(
     totalMonths: sorted.length,
     first,
     latest,
-    heightGainCm: Math.round((latest.heightCm - first.heightCm) * 10) / 10,
-    weightGainKg: Math.round((latest.weightKg - first.weightKg) * 10) / 10,
-    bmiDelta: Math.round((latest.bmi - first.bmi) * 10) / 10,
+    heightGainCm: Math.round((latest.heightCm - first.heightCm) * 100) / 100,
+    weightGainKg: Math.round((latest.weightKg - first.weightKg) * 100) / 100,
+    bmiDelta: Math.round((latest.bmi - first.bmi) * 100) / 100,
   };
 }
 
@@ -92,7 +289,7 @@ export function formatIndonesianDisplayDate(isoDate: string): string {
 }
 
 /**
- * Pure merge helper combining seed ECCD villages with Firestore admin-managed agendas and tombstones.
+ * Pure merge helper combining base villages with Firestore admin-managed agendas and tombstones.
  */
 export function mergeVillagesWithCms(
   seedVillages: EccdVillageMarker[],
@@ -132,7 +329,7 @@ export function mergeVillagesWithCms(
 }
 
 /**
- * Pure merge helper combining seed Desa Harmony foster families with Firestore admin overrides/additions.
+ * Pure merge helper combining base families with Firestore records, excluding soft-deleted entries.
  */
 export function mergeFosterFamiliesWithCms(
   seedFamilies: HarmonyFosterFamily[],

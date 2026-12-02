@@ -102,12 +102,19 @@ export interface EccdAggregatedReportSummary {
 export type HarmonyFosterCategory = 'stunting' | 'ibu-hamil-kek';
 
 export interface StuntingChildMonthlyPoint {
-  month: number; // Usia bulan ke-1, 2, ..., 60
-  label: string; // contoh: "Bln 1"
-  heightCm: number; // Tinggi / Panjang Badan (cm) -> Kurva MERAH
-  weightKg: number; // Berat Badan (kg) -> Kurva HIJAU
-  bmi: number; // Indeks Massa Tubuh / IMT (kg/m2) -> Kurva BIRU
-  zScore?: number; // WHO Length/Height-for-Age (PB/U atau TB/U) dalam satuan SD
+  month: number; // Usia anak dalam bulan (0..72, dapat dimulai dari usia pencatatan misal 9 bulan)
+  monthLabel?: string; // Nama bulan kalender opsional, misal "April", "Mei", ..., "Oktober"
+  label: string; // Label tampilan, misal "April (9 bln)" atau "9 bln"
+  heightCm: number; // PB/U atau TB/U dalam cm
+  weightKg: number; // BB/U dalam kg
+  bmi: number; // IMT/U dalam kg/m²
+  sdBbu?: number; // Standar Deviasi MANUAL BB/U (Kurva BIRU)
+  sdPbu?: number; // Standar Deviasi MANUAL PB/U (Kurva HIJAU)
+  sdImtu?: number; // Standar Deviasi MANUAL IMT/U (Kurva KUNING)
+  sdBbuLabel?: string; // Keterangan rentang SD manual BB/U, misal "di bawah -3 SD", "0 s.d. +2 SD"
+  sdPbuLabel?: string; // Keterangan rentang SD manual PB/U, misal "-3 s.d. -2 SD", "-2 s.d. 0 SD"
+  sdImtuLabel?: string; // Keterangan rentang SD manual IMT/U, misal "di bawah -3 SD", "+2 s.d. +3 SD"
+  zScore?: number; // Kompatibilitas lama (PB/U SD)
 }
 
 export type ChildSex = 'L' | 'P';
