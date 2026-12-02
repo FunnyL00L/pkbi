@@ -22,6 +22,7 @@ import {
   Pencil,
   Trash2,
   ExternalLink,
+  Loader2,
 } from 'lucide-react';
 import {
   KesproArticleItem,
@@ -64,6 +65,7 @@ export const EdukasiInteraktifSection: React.FC = () => {
     diseases,
     infographics,
     videos,
+    cmsLoading,
     upsertArticle,
     removeArticle,
     upsertDisease,
@@ -269,6 +271,21 @@ export const EdukasiInteraktifSection: React.FC = () => {
               )}
             </div>
 
+            {cmsLoading && generalArticles.length === 0 ? (
+              <div className="p-8 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0c162e] flex items-center justify-center gap-2 text-xs sm:text-sm text-slate-600 dark:text-slate-300">
+                <Loader2 size={16} className="animate-spin text-blue-600 dark:text-sky-400" />
+                <span>Memuat artikel edukasi dari database...</span>
+              </div>
+            ) : generalArticles.length === 0 ? (
+              <div className="p-8 rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 bg-white/60 dark:bg-[#0c162e]/60 text-center space-y-1">
+                <p className="text-sm font-semibold text-slate-800 dark:text-slate-200">
+                  Belum ada artikel Kesehatan Reproduksi di database.
+                </p>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Admin dapat menambahkan artikel melalui tombol Tambah Artikel atau Web Admin.
+                </p>
+              </div>
+            ) : (
             <div
               id="edukasi-general-grid"
               className="grid grid-cols-2 gap-2.5 sm:gap-6"
@@ -350,6 +367,7 @@ export const EdukasiInteraktifSection: React.FC = () => {
                 </div>
               ))}
             </div>
+            )}
           </section>
 
           {/* Section B: Katalog Pencegahan Penyakit & Skrining IMS — 2-Col Side-by-Side on Mobile */}
@@ -380,6 +398,21 @@ export const EdukasiInteraktifSection: React.FC = () => {
               )}
             </div>
 
+            {cmsLoading && diseases.length === 0 ? (
+              <div className="p-8 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0c162e] flex items-center justify-center gap-2 text-xs sm:text-sm text-slate-600 dark:text-slate-300">
+                <Loader2 size={16} className="animate-spin text-rose-600 dark:text-rose-400" />
+                <span>Memuat katalog pencegahan penyakit (IMS) dari database...</span>
+              </div>
+            ) : diseases.length === 0 ? (
+              <div className="p-8 rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 bg-white/60 dark:bg-[#0c162e]/60 text-center space-y-1">
+                <p className="text-sm font-semibold text-slate-800 dark:text-slate-200">
+                  Belum ada data katalog penyakit IMS di database.
+                </p>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Admin dapat menambahkan entri IMS melalui tombol Tambah Penyakit IMS atau Web Admin.
+                </p>
+              </div>
+            ) : (
             <div
               id="edukasi-disease-grid"
               className="grid grid-cols-2 gap-2.5 sm:gap-6"
@@ -469,6 +502,7 @@ export const EdukasiInteraktifSection: React.FC = () => {
                 </div>
               ))}
             </div>
+            )}
           </section>
         </div>
       )}
@@ -664,11 +698,35 @@ export const EdukasiInteraktifSection: React.FC = () => {
                   </div>
                 </aside>
               </div>
+            ) : cmsLoading ? (
+              <div className="p-8 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0c162e] flex items-center justify-center gap-2 text-xs sm:text-sm text-slate-600 dark:text-slate-300">
+                <Loader2 size={16} className="animate-spin text-blue-600 dark:text-sky-400" />
+                <span>Memuat daftar video edukasi dari database...</span>
+              </div>
             ) : (
-              <div className="p-6 rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 text-center text-xs text-slate-500">
-                Belum ada video edukasi tersedia.
+              <div className="p-8 rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 bg-white/60 dark:bg-[#0c162e]/60 text-center space-y-1">
+                <p className="text-sm font-semibold text-slate-800 dark:text-slate-200">
+                  Belum ada video edukasi di database.
+                </p>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Admin dapat menambahkan video melalui tombol Tambah Video atau Web Admin.
+                </p>
               </div>
             )
+          ) : cmsLoading && infographics.length === 0 ? (
+            <div className="p-8 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0c162e] flex items-center justify-center gap-2 text-xs sm:text-sm text-slate-600 dark:text-slate-300">
+              <Loader2 size={16} className="animate-spin text-blue-600 dark:text-sky-400" />
+              <span>Memuat infografis dari database...</span>
+            </div>
+          ) : infographics.length === 0 ? (
+            <div className="p-8 rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 bg-white/60 dark:bg-[#0c162e]/60 text-center space-y-1">
+              <p className="text-sm font-semibold text-slate-800 dark:text-slate-200">
+                Belum ada infografis di database.
+              </p>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Admin dapat menambahkan infografis melalui tombol Tambah Infografis atau Web Admin.
+              </p>
+            </div>
           ) : (
             <div
               id="edukasi-infografis-grid"

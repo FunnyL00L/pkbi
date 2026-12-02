@@ -138,21 +138,19 @@ test('filterEccdVillages narrows markers by district and village keyword', () =>
   assert.equal(gerokgakOnly[0].id, 'desa-sumberkima');
 });
 
-test('eccdData.ts covers 9 districts, 27 villages, 6 foster families (3+3), and 4 QnA topics', () => {
+test('eccdData.ts keeps only the 4 fixed QnA topic options and zero hardcoded dummy datasets', () => {
   const src = fs.readFileSync(new URL('../data/eccdData.ts', import.meta.url), 'utf8');
-  const kecIds = [...src.matchAll(/kecamatanId:\s*'([^']+)'/g)].map((m) => m[1]);
-  assert.equal(new Set(kecIds).size, 9);
-  assert.equal(kecIds.length, 27);
-
-  const stuntingMatches = src.match(/category:\s*'stunting'/g) || [];
-  const kekMatches = src.match(/category:\s*'ibu-hamil-kek'/g) || [];
-  assert.equal(stuntingMatches.length, 3);
-  assert.equal(kekMatches.length, 3);
-
+  assert.ok(src.includes('QNA_CATEGORY_OPTIONS'));
   assert.ok(src.includes('Konsultasi terkait permasalahan kesehatan reproduksi'));
   assert.ok(src.includes('Konsultasi terkait kesehatan mental'));
   assert.ok(src.includes('Konsultasi terkait layanan dan skrining calon pengantin'));
   assert.ok(src.includes('Pertanyaan lainnya'));
+
+  // Ensure all disconnected dummy seed arrays have been removed
+  assert.ok(!src.includes('ECCD_VILLAGE_MARKERS'));
+  assert.ok(!src.includes('DESA_HARMONY_FOSTER_FAMILIES'));
+  assert.ok(!src.includes('CATIN_HEALTH_FACILITIES'));
+  assert.ok(!src.includes('QNA_FAQ_LIST'));
 });
 
 test('validateQnaSubmission validates required category and minimum question length', () => {

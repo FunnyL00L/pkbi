@@ -41,7 +41,7 @@ const HUB_PROGRAMS: HubProgramItem[] = [
   {
     id: 'desa-harmony',
     shortTitle: 'Desa Harmony',
-    title: 'Desa Harmony: 6 Keluarga Asuh, Posyandu & Remaja',
+    title: 'Desa Harmony: Keluarga Asuh, Posyandu & Remaja',
     angle: -18,
     icon: HeartHandshake,
   },

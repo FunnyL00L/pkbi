@@ -134,9 +134,24 @@ function parseFamilyDoc(d: any): HarmonyFosterFamily {
   const rawGrowth = Array.isArray(data.monthlyGrowth) ? data.monthlyGrowth : [];
   const monthlyGrowth: StuntingChildMonthlyPoint[] = rawGrowth.slice(0, 60).map((pt: any) =>
     buildMonthlyGrowthPoint(
-      Number(pt.month) || 1,
-      Number(pt.heightCm) || 50,
-      Number(pt.weightKg) || 3.2
+      Number(pt.month ?? 0),
+      Number(pt.heightCm) || 0,
+      Number(pt.weightKg) || 0,
+      {
+        monthLabel: typeof pt.monthLabel === 'string' ? pt.monthLabel : undefined,
+        bmi: typeof pt.bmi === 'number' && Number.isFinite(pt.bmi) ? pt.bmi : undefined,
+        sdBbu: typeof pt.sdBbu === 'number' && Number.isFinite(pt.sdBbu) ? pt.sdBbu : undefined,
+        sdPbu:
+          typeof pt.sdPbu === 'number' && Number.isFinite(pt.sdPbu)
+            ? pt.sdPbu
+            : typeof pt.zScore === 'number' && Number.isFinite(pt.zScore)
+              ? pt.zScore
+              : undefined,
+        sdImtu: typeof pt.sdImtu === 'number' && Number.isFinite(pt.sdImtu) ? pt.sdImtu : undefined,
+        sdBbuLabel: typeof pt.sdBbuLabel === 'string' ? pt.sdBbuLabel : undefined,
+        sdPbuLabel: typeof pt.sdPbuLabel === 'string' ? pt.sdPbuLabel : undefined,
+        sdImtuLabel: typeof pt.sdImtuLabel === 'string' ? pt.sdImtuLabel : undefined,
+      }
     )
   );
   const childSex: ChildSex | undefined =
@@ -377,76 +392,52 @@ function parsePosyanduArticleDoc(d: any): BeritaKegiatanDetail {
  * see live Admin updates immediately. Every list query uses a query-provable filter.
  */
 export async function fetchPublicCmsState(): Promise<CmsSnapshotPayload> {
-  try {
-    const [
-      villagesSnap,
-      agendaSnap,
-      deletedSnap,
-      familySnap,
-      articlesSnap,
-      videosSnap,
-      infographicsSnap,
-      faqsSnap,
-      posyanduSnap,
-      posyanduArticlesSnap,
-      youthSnap,
-      pamphletsSnap,
-      diseasesSnap,
-    ] = await Promise.all([
-      getDocs(query(collection(db, 'cmsVillages'), where('id', '>=', ''))),
-      getDocs(
-        query(collection(db, 'villageAgendas'), where('status', 'in', ['Terlaksana', 'Terjadwal']))
-      ),
-      getDocs(query(collection(db, 'deletedSeedAgendas'), where('agendaId', '>=', ''))),
-      getDocs(
-        query(collection(db, 'fosterFamilies'), where('category', 'in', ['stunting', 'ibu-hamil-kek']))
-      ),
-      getDocs(query(collection(db, 'cmsArticles'), where('id', '>=', ''))),
-      getDocs(query(collection(db, 'cmsVideos'), where('id', '>=', ''))),
-      getDocs(query(collection(db, 'cmsInfographics'), where('id', '>=', ''))),
-      getDocs(query(collection(db, 'cmsFaqs'), where('id', '>=', ''))),
-      getDocs(query(collection(db, 'cmsPosyandu'), where('id', '>=', ''))),
-      getDocs(query(collection(db, 'cmsPosyanduArticles'), where('id', '>=', ''))),
-      getDocs(query(collection(db, 'cmsYouthArticles'), where('id', '>=', ''))),
-      getDocs(query(collection(db, 'cmsPamphlets'), where('id', '>=', ''))),
-      getDocs(query(collection(db, 'cmsDiseases'), where('id', '>=', ''))),
-    ]);
+  const safeDocs = (result: PromiseSettledResult<{ docs: any[] }>, label: string): any[] => {
+    if (result.status === 'fulfilled') {
+      return result.value.docs;
+    }
+    console.warn(`Public CMS fetch skipped for ${label}:`, result.reason);
+    return [];
+  };
 
-    return {
-      villages: villagesSnap.docs.map(parseVillageDoc),
-      agendas: agendaSnap.docs.map(parseAgendaDoc),
-      deletedSeedAgendaIds: deletedSnap.docs.map((d) => String(d.data().agendaId || d.id)),
-      fosterFamilies: familySnap.docs.map(parseFamilyDoc),
-      articles: articlesSnap.docs.map(parseArticleDoc),
-      videos: videosSnap.docs.map(parseVideoDoc),
-      infographics: infographicsSnap.docs.map(parseInfographicDoc),
-      faqs: faqsSnap.docs.map(parseFaqDoc),
-      posyanduList: posyanduSnap.docs.map(parsePosyanduDoc),
-      posyanduArticles: posyanduArticlesSnap.docs.map(parsePosyanduArticleDoc),
-      youthArticles: youthSnap.docs.map(parseYouthArticleDoc),
-      pamphlets: pamphletsSnap.docs.map(parsePamphletDoc),
-      diseases: diseasesSnap.docs.map(parseDiseaseDoc),
-      integrationConfig: DEFAULT_INTEGRATION_CONFIG,
-    };
-  } catch (err) {
-    console.warn('Public CMS fetch fallback to seed data:', err);
-    return {
-      villages: [],
-      agendas: [],
-      deletedSeedAgendaIds: [],
-      fosterFamilies: [],
-      articles: [],
-      videos: [],
-      infographics: [],
-      faqs: [],
-      posyanduList: [],
-      posyanduArticles: [],
-      youthArticles: [],
-      pamphlets: [],
-      diseases: [],
-      integrationConfig: DEFAULT_INTEGRATION_CONFIG,
-    };
-  }
+  const results = await Promise.allSettled([
+    getDocs(query(collection(db, 'cmsVillages'), where('id', '>=', ''))),
+    getDocs(
+      query(collection(db, 'villageAgendas'), where('status', 'in', ['Terlaksana', 'Terjadwal']))
+    ),
+    getDocs(query(collection(db, 'deletedSeedAgendas'), where('agendaId', '>=', ''))),
+    getDocs(
+      query(collection(db, 'fosterFamilies'), where('category', 'in', ['stunting', 'ibu-hamil-kek']))
+    ),
+    getDocs(query(collection(db, 'cmsArticles'), where('id', '>=', ''))),
+    getDocs(query(collection(db, 'cmsVideos'), where('id', '>=', ''))),
+    getDocs(query(collection(db, 'cmsInfographics'), where('id', '>=', ''))),
+    getDocs(query(collection(db, 'cmsFaqs'), where('id', '>=', ''))),
+    getDocs(query(collection(db, 'cmsPosyandu'), where('id', '>=', ''))),
+    getDocs(query(collection(db, 'cmsPosyanduArticles'), where('id', '>=', ''))),
+    getDocs(query(collection(db, 'cmsYouthArticles'), where('id', '>=', ''))),
+    getDocs(query(collection(db, 'cmsPamphlets'), where('id', '>=', ''))),
+    getDocs(query(collection(db, 'cmsDiseases'), where('id', '>=', ''))),
+  ]);
+
+  return {
+    villages: safeDocs(results[0], 'cmsVillages').map(parseVillageDoc),
+    agendas: safeDocs(results[1], 'villageAgendas').map(parseAgendaDoc),
+    deletedSeedAgendaIds: safeDocs(results[2], 'deletedSeedAgendas').map((d) =>
+      String(d.data().agendaId || d.id)
+    ),
+    fosterFamilies: safeDocs(results[3], 'fosterFamilies').map(parseFamilyDoc),
+    articles: safeDocs(results[4], 'cmsArticles').map(parseArticleDoc),
+    videos: safeDocs(results[5], 'cmsVideos').map(parseVideoDoc),
+    infographics: safeDocs(results[6], 'cmsInfographics').map(parseInfographicDoc),
+    faqs: safeDocs(results[7], 'cmsFaqs').map(parseFaqDoc),
+    posyanduList: safeDocs(results[8], 'cmsPosyandu').map(parsePosyanduDoc),
+    posyanduArticles: safeDocs(results[9], 'cmsPosyanduArticles').map(parsePosyanduArticleDoc),
+    youthArticles: safeDocs(results[10], 'cmsYouthArticles').map(parseYouthArticleDoc),
+    pamphlets: safeDocs(results[11], 'cmsPamphlets').map(parsePamphletDoc),
+    diseases: safeDocs(results[12], 'cmsDiseases').map(parseDiseaseDoc),
+    integrationConfig: DEFAULT_INTEGRATION_CONFIG,
+  };
 }
 
 export async function fetchAdminIntegrationConfig(): Promise<CmsIntegrationConfig> {
@@ -862,7 +853,22 @@ export async function saveFosterFamilyToFirestore(
 
   const boundedGrowth = (family.monthlyGrowth || [])
     .slice(0, 60)
-    .map((pt) => buildMonthlyGrowthPoint(pt.month, pt.heightCm, pt.weightKg));
+    .map((pt) =>
+      buildMonthlyGrowthPoint(pt.month, pt.heightCm, pt.weightKg, {
+        monthLabel: pt.monthLabel,
+        bmi: pt.bmi,
+        sdBbu: pt.sdBbu,
+        sdPbu: pt.sdPbu ?? pt.zScore,
+        sdImtu: pt.sdImtu,
+        sdBbuLabel: pt.sdBbuLabel,
+        sdPbuLabel: pt.sdPbuLabel,
+        sdImtuLabel: pt.sdImtuLabel,
+      })
+    )
+    .sort((a, b) => a.month - b.month);
+
+  const latestRecordedMonth =
+    boundedGrowth.length > 0 ? boundedGrowth[boundedGrowth.length - 1].month : 12;
 
   const boundedInterventions = (family.interventions || [])
     .map((s) => s.trim().slice(0, 240))
@@ -884,10 +890,10 @@ export async function saveFosterFamilyToFirestore(
       80,
       family.category === 'ibu-hamil-kek' ? 'Ibu Hamil KEK' : 'Kasus Anak Stunting'
     ),
-    targetName: clampStr(family.targetName, 2, 100, 'Usia 12 Bulan (1 Tahun)'),
+    targetName: clampStr(family.targetName, 2, 100, `Usia ${latestRecordedMonth} Bulan`),
     childAgeMonths:
       family.category === 'stunting'
-        ? Math.max(1, Math.min(72, Math.round(family.childAgeMonths || boundedGrowth.length || 12)))
+        ? Math.max(1, Math.min(72, Math.round(family.childAgeMonths || latestRecordedMonth || 12)))
         : undefined,
     childSex,
     baselineMetric: clampStr(family.baselineMetric, 2, 200, 'Data awal terpantau'),

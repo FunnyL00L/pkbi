@@ -1,20 +1,5 @@
 import React, { createContext, useContext, useEffect, useMemo, useState, useCallback } from 'react';
 import {
-  CATIN_PAMPHLETS,
-  DESA_HARMONY_FOSTER_FAMILIES,
-  DESA_HARMONY_POSYANDU_LIST,
-  DESA_HARMONY_YOUTH_PROGRAMS,
-  ECCD_VILLAGE_MARKERS,
-  KESPRO_GENERAL_ARTICLES,
-  KESPRO_INFOGRAPHICS,
-  QNA_FAQ_LIST,
-} from '../data/eccdData';
-import {
-  getBeritaKegiatanList,
-  getEdukasiPenyakitList,
-  getVideoEdukasiList,
-} from '../services/dataService';
-import {
   BeritaKegiatanDetail,
   CatinPamphletItem,
   CmsIntegrationConfig,
@@ -63,14 +48,7 @@ import {
   subscribeAuthenticatedCmsState,
 } from '../services/firestoreCmsService';
 import { mergeFosterFamiliesWithCms } from '../utils/childGrowthHelpers';
-import {
-  mergeAllVillagesWithCms,
-  mergeSeedWithCmsRecords,
-} from '../utils/cloudinaryGasHelpers';
-
-const SEED_VIDEOS: VideoEdukasi[] = getVideoEdukasiList();
-const SEED_DISEASES: PenyakitSeksualEdu[] = getEdukasiPenyakitList();
-const SEED_POSYANDU_ARTICLES: BeritaKegiatanDetail[] = getBeritaKegiatanList();
+import { mergeAllVillagesWithCms } from '../utils/cloudinaryGasHelpers';
 
 interface CmsContextValue {
   villages: EccdVillageMarker[];
@@ -114,20 +92,10 @@ interface CmsContextValue {
 
 const CmsContext = createContext<CmsContextValue | undefined>(undefined);
 
-const SEED_AGENDA_IDS = new Set(
-  ECCD_VILLAGE_MARKERS.flatMap((v) => v.agendaList.map((a) => a.id))
-);
-const SEED_FAMILY_IDS = new Set(DESA_HARMONY_FOSTER_FAMILIES.map((f) => f.id));
-const SEED_POSYANDU_IDS = new Set(DESA_HARMONY_POSYANDU_LIST.map((p) => p.id));
-const SEED_POSYANDU_ARTICLE_IDS = new Set(SEED_POSYANDU_ARTICLES.map((a) => a.id));
-const SEED_YOUTH_IDS = new Set(DESA_HARMONY_YOUTH_PROGRAMS.map((y) => y.id));
-const SEED_PAMPHLET_IDS = new Set(CATIN_PAMPHLETS.map((p) => p.id));
-const SEED_DISEASE_IDS = new Set(SEED_DISEASES.map((d) => d.id));
-const SEED_ARTICLE_IDS = new Set(KESPRO_GENERAL_ARTICLES.map((a) => a.id));
-const SEED_VIDEO_IDS = new Set(SEED_VIDEOS.map((v) => v.id));
-const SEED_INFOGRAPHIC_IDS = new Set(KESPRO_INFOGRAPHICS.map((i) => i.id));
-const SEED_FAQ_IDS = new Set(QNA_FAQ_LIST.map((f) => f.id));
-
+/**
+ * 100% Firestore-backed CMS Context.
+ * Zero hardcoded/dummy seed data fallback: every section displays strictly live database records.
+ */
 export const CmsProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { user, isAdmin, authReady } = useAdminAuth();
 
@@ -191,73 +159,64 @@ export const CmsProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return unsub;
   }, [authReady, user, isAdmin]);
 
+  // 100% live Firestore records only (zero dummy seed fallback)
   const villages = useMemo(
-    () =>
-      mergeAllVillagesWithCms(
-        ECCD_VILLAGE_MARKERS,
-        cmsState.villages,
-        cmsState.agendas,
-        cmsState.deletedSeedAgendaIds
-      ),
-    [cmsState.villages, cmsState.agendas, cmsState.deletedSeedAgendaIds]
+    () => mergeAllVillagesWithCms([], cmsState.villages, cmsState.agendas, []),
+    [cmsState.villages, cmsState.agendas]
   );
 
   const fosterFamilies = useMemo(
-    () => mergeFosterFamiliesWithCms(DESA_HARMONY_FOSTER_FAMILIES, cmsState.fosterFamilies),
+    () => mergeFosterFamiliesWithCms([], cmsState.fosterFamilies),
     [cmsState.fosterFamilies]
   );
 
   const posyanduList = useMemo(
-    () => mergeSeedWithCmsRecords(DESA_HARMONY_POSYANDU_LIST, cmsState.posyanduList),
+    () => cmsState.posyanduList.filter((item) => !item.isDeleted),
     [cmsState.posyanduList]
   );
 
   const posyanduArticles = useMemo(
-    () => mergeSeedWithCmsRecords(SEED_POSYANDU_ARTICLES, cmsState.posyanduArticles),
+    () => cmsState.posyanduArticles.filter((item) => !item.isDeleted),
     [cmsState.posyanduArticles]
   );
 
   const youthArticles = useMemo(
-    () => mergeSeedWithCmsRecords(DESA_HARMONY_YOUTH_PROGRAMS, cmsState.youthArticles),
+    () => cmsState.youthArticles.filter((item) => !item.isDeleted),
     [cmsState.youthArticles]
   );
 
   const pamphlets = useMemo(
-    () => mergeSeedWithCmsRecords(CATIN_PAMPHLETS, cmsState.pamphlets),
+    () => cmsState.pamphlets.filter((item) => !item.isDeleted),
     [cmsState.pamphlets]
   );
 
   const diseases = useMemo(
-    () => mergeSeedWithCmsRecords(SEED_DISEASES, cmsState.diseases),
+    () => cmsState.diseases.filter((item) => !item.isDeleted),
     [cmsState.diseases]
   );
 
   const articles = useMemo(
-    () => mergeSeedWithCmsRecords(KESPRO_GENERAL_ARTICLES, cmsState.articles),
+    () => cmsState.articles.filter((item) => !item.isDeleted),
     [cmsState.articles]
   );
 
   const videos = useMemo(
-    () => mergeSeedWithCmsRecords(SEED_VIDEOS, cmsState.videos),
+    () => cmsState.videos.filter((item) => !item.isDeleted),
     [cmsState.videos]
   );
 
   const infographics = useMemo(
-    () => mergeSeedWithCmsRecords(KESPRO_INFOGRAPHICS, cmsState.infographics),
+    () => cmsState.infographics.filter((item) => !item.isDeleted),
     [cmsState.infographics]
   );
 
   const faqs = useMemo(
-    () => mergeSeedWithCmsRecords(QNA_FAQ_LIST, cmsState.faqs),
+    () => cmsState.faqs.filter((item) => !item.isDeleted),
     [cmsState.faqs]
   );
 
   const saveIntegrationConfig = useCallback(async (cfg: CmsIntegrationConfig) => {
-    const saved = await saveIntegrationConfigToFirestore({
-      ...cfg,
-      gasWebAppUrl: '',
-      autoSyncGas: false,
-    });
+    const saved = await saveIntegrationConfigToFirestore(cfg);
     setCmsState((prev) => ({ ...prev, integrationConfig: saved }));
   }, []);
 
@@ -280,21 +239,16 @@ export const CmsProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setCmsState((prev) => ({
         ...prev,
         agendas: [saved, ...prev.agendas.filter((a) => a.id !== saved.id)],
-        deletedSeedAgendaIds: prev.deletedSeedAgendaIds.filter((id) => id !== saved.id),
       }));
     },
     [cmsState.agendas]
   );
 
   const removeVillageAgenda = useCallback(async (agendaId: string, villageId: string) => {
-    const isSeed = SEED_AGENDA_IDS.has(agendaId);
-    await deleteVillageAgendaFromFirestore(agendaId, villageId, isSeed);
+    await deleteVillageAgendaFromFirestore(agendaId, villageId, false);
     setCmsState((prev) => ({
       ...prev,
       agendas: prev.agendas.filter((a) => a.id !== agendaId),
-      deletedSeedAgendaIds: isSeed
-        ? Array.from(new Set([...prev.deletedSeedAgendaIds, agendaId]))
-        : prev.deletedSeedAgendaIds,
     }));
   }, []);
 
@@ -310,20 +264,13 @@ export const CmsProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     [cmsState.fosterFamilies]
   );
 
-  const removeFosterFamily = useCallback(
-    async (family: HarmonyFosterFamily) => {
-      const isSeed = SEED_FAMILY_IDS.has(family.id);
-      const exists = cmsState.fosterFamilies.some((f) => f.id === family.id);
-      await deleteFosterFamilyFromFirestore(family, isSeed, exists);
-      setCmsState((prev) => ({
-        ...prev,
-        fosterFamilies: isSeed
-          ? [...prev.fosterFamilies.filter((f) => f.id !== family.id), { ...family, isDeleted: true }]
-          : prev.fosterFamilies.filter((f) => f.id !== family.id),
-      }));
-    },
-    [cmsState.fosterFamilies]
-  );
+  const removeFosterFamily = useCallback(async (family: HarmonyFosterFamily) => {
+    await deleteFosterFamilyFromFirestore(family, false, true);
+    setCmsState((prev) => ({
+      ...prev,
+      fosterFamilies: prev.fosterFamilies.filter((f) => f.id !== family.id),
+    }));
+  }, []);
 
   const upsertPosyandu = useCallback(
     async (item: HarmonyPosyanduActivity) => {
@@ -337,20 +284,13 @@ export const CmsProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     [cmsState.posyanduList]
   );
 
-  const removePosyandu = useCallback(
-    async (item: HarmonyPosyanduActivity) => {
-      const isSeed = SEED_POSYANDU_IDS.has(item.id);
-      const exists = cmsState.posyanduList.some((p) => p.id === item.id);
-      await deleteCmsPosyanduFromFirestore(item, isSeed, exists);
-      setCmsState((prev) => ({
-        ...prev,
-        posyanduList: isSeed
-          ? [...prev.posyanduList.filter((p) => p.id !== item.id), { ...item, isDeleted: true }]
-          : prev.posyanduList.filter((p) => p.id !== item.id),
-      }));
-    },
-    [cmsState.posyanduList]
-  );
+  const removePosyandu = useCallback(async (item: HarmonyPosyanduActivity) => {
+    await deleteCmsPosyanduFromFirestore(item, false, true);
+    setCmsState((prev) => ({
+      ...prev,
+      posyanduList: prev.posyanduList.filter((p) => p.id !== item.id),
+    }));
+  }, []);
 
   const upsertYouthArticle = useCallback(
     async (item: HarmonyYouthActivity) => {
@@ -364,20 +304,13 @@ export const CmsProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     [cmsState.youthArticles]
   );
 
-  const removeYouthArticle = useCallback(
-    async (item: HarmonyYouthActivity) => {
-      const isSeed = SEED_YOUTH_IDS.has(item.id);
-      const exists = cmsState.youthArticles.some((y) => y.id === item.id);
-      await deleteCmsYouthArticleFromFirestore(item, isSeed, exists);
-      setCmsState((prev) => ({
-        ...prev,
-        youthArticles: isSeed
-          ? [...prev.youthArticles.filter((y) => y.id !== item.id), { ...item, isDeleted: true }]
-          : prev.youthArticles.filter((y) => y.id !== item.id),
-      }));
-    },
-    [cmsState.youthArticles]
-  );
+  const removeYouthArticle = useCallback(async (item: HarmonyYouthActivity) => {
+    await deleteCmsYouthArticleFromFirestore(item, false, true);
+    setCmsState((prev) => ({
+      ...prev,
+      youthArticles: prev.youthArticles.filter((y) => y.id !== item.id),
+    }));
+  }, []);
 
   const upsertPamphlet = useCallback(
     async (item: CatinPamphletItem) => {
@@ -391,20 +324,13 @@ export const CmsProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     [cmsState.pamphlets]
   );
 
-  const removePamphlet = useCallback(
-    async (item: CatinPamphletItem) => {
-      const isSeed = SEED_PAMPHLET_IDS.has(item.id);
-      const exists = cmsState.pamphlets.some((p) => p.id === item.id);
-      await deleteCmsPamphletFromFirestore(item, isSeed, exists);
-      setCmsState((prev) => ({
-        ...prev,
-        pamphlets: isSeed
-          ? [...prev.pamphlets.filter((p) => p.id !== item.id), { ...item, isDeleted: true }]
-          : prev.pamphlets.filter((p) => p.id !== item.id),
-      }));
-    },
-    [cmsState.pamphlets]
-  );
+  const removePamphlet = useCallback(async (item: CatinPamphletItem) => {
+    await deleteCmsPamphletFromFirestore(item, false, true);
+    setCmsState((prev) => ({
+      ...prev,
+      pamphlets: prev.pamphlets.filter((p) => p.id !== item.id),
+    }));
+  }, []);
 
   const upsertDisease = useCallback(
     async (item: PenyakitSeksualEdu) => {
@@ -418,20 +344,13 @@ export const CmsProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     [cmsState.diseases]
   );
 
-  const removeDisease = useCallback(
-    async (item: PenyakitSeksualEdu) => {
-      const isSeed = SEED_DISEASE_IDS.has(item.id);
-      const exists = cmsState.diseases.some((d) => d.id === item.id);
-      await deleteCmsDiseaseFromFirestore(item, isSeed, exists);
-      setCmsState((prev) => ({
-        ...prev,
-        diseases: isSeed
-          ? [...prev.diseases.filter((d) => d.id !== item.id), { ...item, isDeleted: true }]
-          : prev.diseases.filter((d) => d.id !== item.id),
-      }));
-    },
-    [cmsState.diseases]
-  );
+  const removeDisease = useCallback(async (item: PenyakitSeksualEdu) => {
+    await deleteCmsDiseaseFromFirestore(item, false, true);
+    setCmsState((prev) => ({
+      ...prev,
+      diseases: prev.diseases.filter((d) => d.id !== item.id),
+    }));
+  }, []);
 
   const upsertArticle = useCallback(
     async (article: KesproArticleItem) => {
@@ -445,20 +364,13 @@ export const CmsProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     [cmsState.articles]
   );
 
-  const removeArticle = useCallback(
-    async (article: KesproArticleItem) => {
-      const isSeed = SEED_ARTICLE_IDS.has(article.id);
-      const exists = cmsState.articles.some((a) => a.id === article.id);
-      await deleteCmsArticleFromFirestore(article, isSeed, exists);
-      setCmsState((prev) => ({
-        ...prev,
-        articles: isSeed
-          ? [...prev.articles.filter((a) => a.id !== article.id), { ...article, isDeleted: true }]
-          : prev.articles.filter((a) => a.id !== article.id),
-      }));
-    },
-    [cmsState.articles]
-  );
+  const removeArticle = useCallback(async (article: KesproArticleItem) => {
+    await deleteCmsArticleFromFirestore(article, false, true);
+    setCmsState((prev) => ({
+      ...prev,
+      articles: prev.articles.filter((a) => a.id !== article.id),
+    }));
+  }, []);
 
   const upsertVideo = useCallback(
     async (video: VideoEdukasi) => {
@@ -472,20 +384,13 @@ export const CmsProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     [cmsState.videos]
   );
 
-  const removeVideo = useCallback(
-    async (video: VideoEdukasi) => {
-      const isSeed = SEED_VIDEO_IDS.has(video.id);
-      const exists = cmsState.videos.some((v) => v.id === video.id);
-      await deleteCmsVideoFromFirestore(video, isSeed, exists);
-      setCmsState((prev) => ({
-        ...prev,
-        videos: isSeed
-          ? [...prev.videos.filter((v) => v.id !== video.id), { ...video, isDeleted: true }]
-          : prev.videos.filter((v) => v.id !== video.id),
-      }));
-    },
-    [cmsState.videos]
-  );
+  const removeVideo = useCallback(async (video: VideoEdukasi) => {
+    await deleteCmsVideoFromFirestore(video, false, true);
+    setCmsState((prev) => ({
+      ...prev,
+      videos: prev.videos.filter((v) => v.id !== video.id),
+    }));
+  }, []);
 
   const upsertInfographic = useCallback(
     async (item: KesproInfographicItem) => {
@@ -499,20 +404,13 @@ export const CmsProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     [cmsState.infographics]
   );
 
-  const removeInfographic = useCallback(
-    async (item: KesproInfographicItem) => {
-      const isSeed = SEED_INFOGRAPHIC_IDS.has(item.id);
-      const exists = cmsState.infographics.some((i) => i.id === item.id);
-      await deleteCmsInfographicFromFirestore(item, isSeed, exists);
-      setCmsState((prev) => ({
-        ...prev,
-        infographics: isSeed
-          ? [...prev.infographics.filter((i) => i.id !== item.id), { ...item, isDeleted: true }]
-          : prev.infographics.filter((i) => i.id !== item.id),
-      }));
-    },
-    [cmsState.infographics]
-  );
+  const removeInfographic = useCallback(async (item: KesproInfographicItem) => {
+    await deleteCmsInfographicFromFirestore(item, false, true);
+    setCmsState((prev) => ({
+      ...prev,
+      infographics: prev.infographics.filter((i) => i.id !== item.id),
+    }));
+  }, []);
 
   const upsertFaq = useCallback(
     async (faq: QnaFaqItem) => {
@@ -526,20 +424,13 @@ export const CmsProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     [cmsState.faqs]
   );
 
-  const removeFaq = useCallback(
-    async (faq: QnaFaqItem) => {
-      const isSeed = SEED_FAQ_IDS.has(faq.id);
-      const exists = cmsState.faqs.some((f) => f.id === faq.id);
-      await deleteCmsFaqFromFirestore(faq, isSeed, exists);
-      setCmsState((prev) => ({
-        ...prev,
-        faqs: isSeed
-          ? [...prev.faqs.filter((f) => f.id !== faq.id), { ...faq, isDeleted: true }]
-          : prev.faqs.filter((f) => f.id !== faq.id),
-      }));
-    },
-    [cmsState.faqs]
-  );
+  const removeFaq = useCallback(async (faq: QnaFaqItem) => {
+    await deleteCmsFaqFromFirestore(faq, false, true);
+    setCmsState((prev) => ({
+      ...prev,
+      faqs: prev.faqs.filter((f) => f.id !== faq.id),
+    }));
+  }, []);
 
   const upsertPosyanduArticle = useCallback(
     async (item: BeritaKegiatanDetail) => {
@@ -553,20 +444,13 @@ export const CmsProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     [cmsState.posyanduArticles]
   );
 
-  const removePosyanduArticle = useCallback(
-    async (item: BeritaKegiatanDetail) => {
-      const isSeed = SEED_POSYANDU_ARTICLE_IDS.has(item.id);
-      const exists = cmsState.posyanduArticles.some((a) => a.id === item.id);
-      await deleteCmsPosyanduArticleFromFirestore(item, isSeed, exists);
-      setCmsState((prev) => ({
-        ...prev,
-        posyanduArticles: isSeed
-          ? [...prev.posyanduArticles.filter((a) => a.id !== item.id), { ...item, isDeleted: true }]
-          : prev.posyanduArticles.filter((a) => a.id !== item.id),
-      }));
-    },
-    [cmsState.posyanduArticles]
-  );
+  const removePosyanduArticle = useCallback(async (item: BeritaKegiatanDetail) => {
+    await deleteCmsPosyanduArticleFromFirestore(item, false, true);
+    setCmsState((prev) => ({
+      ...prev,
+      posyanduArticles: prev.posyanduArticles.filter((a) => a.id !== item.id),
+    }));
+  }, []);
 
   return (
     <CmsContext.Provider

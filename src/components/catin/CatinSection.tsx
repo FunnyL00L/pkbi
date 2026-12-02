@@ -5,8 +5,6 @@ import {
   Download,
   Eye,
   MapPin,
-  Clock,
-  Phone,
   CheckCircle2,
   Send,
   MessageCircle,
@@ -19,10 +17,10 @@ import {
   Plus,
   Pencil,
   Trash2,
+  Loader2,
+  ShieldCheck,
 } from 'lucide-react';
-import { CATIN_HEALTH_FACILITIES } from '../../data/eccdData';
 import { KECAMATAN_LIST } from '../../data/bulelengData';
-import { submitCatinNarasi } from '../../services/dataService';
 import { CatinNarasiSubmission, CatinPamphletItem } from '../../types';
 import { SafeImage } from '../ui/SafeImage';
 import {
@@ -48,9 +46,14 @@ interface CatinSectionProps {
 export const CatinSection: React.FC<CatinSectionProps> = ({ onNavigateToQna }) => {
   const { language } = useAppTheme();
   const { isAdminMode } = useAdminAuth();
-  const { pamphlets, upsertPamphlet, removePamphlet } = useCmsData();
+  const { pamphlets, cmsLoading, upsertPamphlet, removePamphlet } = useCmsData();
   const t = I18N[language];
   const sectionMeta = t.sectionTitles.catin;
+
+  const faskesOptions = [
+    'Klinik Utama PKBI Kabupaten Buleleng',
+    ...KECAMATAN_LIST.map((k) => `Puskesmas ${k.name.replace('Kecamatan ', '')}`),
+  ];
 
   const [previewPamphlet, setPreviewPamphlet] = useState<CatinPamphletItem | null>(null);
   const [downloadedId, setDownloadedId] = useState<string | null>(null);
@@ -87,7 +90,7 @@ export const CatinSection: React.FC<CatinSectionProps> = ({ onNavigateToQna }) =
   const [noHp, setNoHp] = useState<string>('');
   const [kecamatan, setKecamatan] = useState<string>('Kecamatan Buleleng');
   const [puskesmasTujuan, setPuskesmasTujuan] = useState<string>(
-    CATIN_HEALTH_FACILITIES[0].name
+    'Klinik Utama PKBI Kabupaten Buleleng'
   );
   const [rencanaTanggalNikah, setRencanaTanggalNikah] = useState<string>('');
   const [narasiKeluhan, setNarasiKeluhan] = useState<string>('');
@@ -128,14 +131,21 @@ export const CatinSection: React.FC<CatinSectionProps> = ({ onNavigateToQna }) =
     }
 
     setFormErrors({});
-    const saved = submitCatinNarasi({
+    const now = new Date();
+    const nomorRegistrasi = `ECCD-CTN-${now.getFullYear()}-${String(
+      Math.floor(1000 + Math.random() * 9000)
+    )}`;
+    const saved: CatinNarasiSubmission = {
+      id: `catin-${Date.now()}`,
+      nomorRegistrasi,
       namaPasangan: namaPasangan.trim(),
       noHp: noHp.trim(),
       kecamatan,
       puskesmasTujuan,
       rencanaTanggalNikah: rencanaTanggalNikah || 'Belum ditentukan',
       narasiKeluhan: narasiKeluhan.trim(),
-    });
+      tanggalSubmit: now.toISOString(),
+    };
     setLatestTicket(saved);
     setNamaPasangan('');
     setNoHp('');
@@ -262,6 +272,22 @@ export const CatinSection: React.FC<CatinSectionProps> = ({ onNavigateToQna }) =
           </div>
         </div>
 
+        {cmsLoading && pamphlets.length === 0 ? (
+          <div className="p-8 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0c162e] flex items-center justify-center gap-2 text-xs sm:text-sm text-slate-600 dark:text-slate-300">
+            <Loader2 size={16} className="animate-spin text-blue-600 dark:text-sky-400" />
+            <span>Memuat pamflet skrining Catin dari database...</span>
+          </div>
+        ) : pamphlets.length === 0 ? (
+          <div className="p-8 rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 bg-white/60 dark:bg-[#0c162e]/60 text-center space-y-1.5">
+            <p className="text-sm font-semibold text-slate-800 dark:text-slate-200">
+              Belum ada pamflet skrining Catin di database.
+            </p>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              Admin dapat menambahkan pamflet melalui tombol Tambah Pamflet atau Web Admin.
+            </p>
+          </div>
+        ) : (
+          <>
         {/* Mobile Smooth Horizontal Carousel */}
         <div
           ref={pamphletScrollRef}
@@ -427,6 +453,8 @@ export const CatinSection: React.FC<CatinSectionProps> = ({ onNavigateToQna }) =
             );
           })}
         </div>
+          </>
+        )}
       </section>
 
       {/* 2. GOLDEN RATIO SPLIT: KOTAK NARASI CATIN (LEFT 61.8%) + LOKASI FASKES (RIGHT 38.2%) */}
@@ -561,9 +589,9 @@ export const CatinSection: React.FC<CatinSectionProps> = ({ onNavigateToQna }) =
                   onChange={(e) => setPuskesmasTujuan(e.target.value)}
                   className="w-full min-w-0 max-w-full truncate min-h-[38px] sm:min-h-[44px] px-2 sm:px-3 rounded-lg sm:rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-xs sm:text-sm text-slate-900 dark:text-white outline-none focus:border-blue-600"
                 >
-                  {CATIN_HEALTH_FACILITIES.map((f) => (
-                    <option key={f.id} value={f.name}>
-                      {f.name}
+                  {faskesOptions.map((name) => (
+                    <option key={name} value={name}>
+                      {name}
                     </option>
                   ))}
                 </select>
@@ -626,50 +654,58 @@ export const CatinSection: React.FC<CatinSectionProps> = ({ onNavigateToQna }) =
           </form>
         </section>
 
-        {/* Right Rail: Direktori Lokasi Fasilitas Kesehatan Rujukan Catin — Side-by-Side Horizontal Carousel on Mobile */}
-        <aside className="min-w-0 overflow-hidden p-3.5 sm:p-6 rounded-2xl sm:rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0c162e] space-y-3 sm:space-y-4">
-          <div className="flex items-center justify-between gap-2">
-            <div>
-              <h2 className="text-sm sm:text-lg font-bold font-serif text-slate-900 dark:text-white flex items-center gap-1.5">
-                <MapPin size={15} className="text-rose-600 dark:text-rose-400 shrink-0" />
-                <span>Lokasi Faskes Catin</span>
-              </h2>
-              <p className="hidden sm:block text-xs text-slate-500 dark:text-slate-400">
-                Fasilitas kesehatan resmi melayani pemeriksaan Hb, LILA, Triple Eliminasi &amp; Elsimil.
-              </p>
-            </div>
-            <span className="lg:hidden text-[10px] font-semibold text-slate-500 shrink-0">
-              Geser →
-            </span>
+        {/* Right Rail: Alur Pemeriksaan & Privasi Skrining Catin (Zero Dummy Facility Data) */}
+        <aside className="min-w-0 overflow-hidden p-4 sm:p-6 rounded-2xl sm:rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0c162e] space-y-3.5 sm:space-y-4">
+          <div className="space-y-1">
+            <h2 className="text-sm sm:text-lg font-bold font-serif text-slate-900 dark:text-white flex items-center gap-1.5">
+              <MapPin size={15} className="text-blue-600 dark:text-sky-400 shrink-0" />
+              <span>Alur Layanan Skrining Catin</span>
+            </h2>
+            <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+              Pemeriksaan pra-nikah dilayani di Klinik Utama PKBI Kabupaten Buleleng dan seluruh
+              Puskesmas pada 9 kecamatan di Kabupaten Buleleng.
+            </p>
           </div>
 
-          <div className="flex overflow-x-auto snap-x snap-mandatory gap-2.5 pb-1 no-scrollbar lg:block lg:space-y-3 lg:overflow-visible">
-            {CATIN_HEALTH_FACILITIES.map((fac) => (
-              <div
-                key={fac.id}
-                className="w-[70vw] max-w-[250px] shrink-0 snap-start lg:w-auto lg:max-w-none p-3 sm:p-3.5 rounded-xl sm:rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/50 space-y-1 text-[11px] sm:text-xs"
-              >
-                <div className="font-bold text-slate-900 dark:text-white truncate">{fac.name}</div>
-                <div className="text-slate-600 dark:text-slate-300 flex items-start gap-1">
-                  <MapPin size={11} className="text-blue-600 dark:text-sky-400 shrink-0 mt-0.5" />
-                  <span className="line-clamp-2">{fac.address}</span>
-                </div>
-                <div className="text-slate-500 dark:text-slate-400 flex items-center gap-2 flex-wrap">
-                  <span className="flex items-center gap-1">
-                    <Clock size={11} />
-                    <span>{fac.hours}</span>
-                  </span>
-                  <span className="flex items-center gap-1 font-mono">
-                    <Phone size={11} />
-                    <span>{fac.phone}</span>
-                  </span>
-                </div>
-                <div className="text-[10px] sm:text-[11px] font-medium text-emerald-700 dark:text-emerald-400 line-clamp-1 pt-0.5">
-                  {fac.services.join(' · ')}
-                </div>
+          <ol className="space-y-2.5 text-xs text-slate-700 dark:text-slate-200">
+            <li className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/50 space-y-0.5">
+              <div className="font-bold text-slate-900 dark:text-white">
+                1. Pemeriksaan Anemia (Hb) &amp; KEK (LILA)
               </div>
-            ))}
-          </div>
+              <p className="text-[11px] text-slate-600 dark:text-slate-400">
+                Minimal 3 bulan sebelum pernikahan untuk memastikan kadar Hb ≥ 12 g/dL dan LILA ≥
+                23,5 cm.
+              </p>
+            </li>
+            <li className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/50 space-y-0.5">
+              <div className="font-bold text-slate-900 dark:text-white">
+                2. Konseling Kespro &amp; Elsimil
+              </div>
+              <p className="text-[11px] text-slate-600 dark:text-slate-400">
+                Skrining IMS, vaksinasi TT, edukasi perencanaan kehamilan sehat, dan pendampingan
+                konselor PKBI.
+              </p>
+            </li>
+            <li className="p-3 rounded-xl border border-emerald-200 dark:border-emerald-900/60 bg-emerald-50/60 dark:bg-emerald-950/30 flex items-start gap-2">
+              <ShieldCheck size={15} className="text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+              <div className="text-[11px] text-emerald-900 dark:text-emerald-200 leading-snug">
+                Formulir Kotak Narasi tidak disimpan di browser maupun server publik dan langsung
+                diteruskan secara rahasia melalui WhatsApp konselor PKBI.
+              </div>
+            </li>
+          </ol>
+
+          <a
+            href={buildWhatsAppUrl(
+              'Salam sehat, saya ingin menanyakan jadwal dan lokasi pemeriksaan Skrining Calon Pengantin (Catin) PKBI Kabupaten Buleleng.'
+            )}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="w-full min-h-[42px] px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold flex items-center justify-center gap-2 transition-colors"
+          >
+            <MessageCircle size={15} />
+            <span>Tanya Jadwal Faskes via WhatsApp</span>
+          </a>
         </aside>
       </div>
 

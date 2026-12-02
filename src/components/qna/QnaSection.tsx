@@ -18,7 +18,6 @@ import {
   Loader2,
 } from 'lucide-react';
 import { QNA_CATEGORY_OPTIONS } from '../../data/eccdData';
-import { submitQnaQuestion } from '../../services/dataService';
 import { QnaCategoryId, QnaFaqItem, QnaSubmissionItem } from '../../types';
 import { validateQnaSubmission } from '../../utils/eccdReportHelpers';
 import { ADMIN_RELAWAN_NAME } from '../../utils/childGrowthHelpers';
@@ -36,7 +35,7 @@ import { I18N } from '../../constants/i18n';
 export const QnaSection: React.FC = () => {
   const { language } = useAppTheme();
   const { isAdminMode } = useAdminAuth();
-  const { faqs, upsertFaq, removeFaq } = useCmsData();
+  const { faqs, cmsLoading, upsertFaq, removeFaq } = useCmsData();
   const t = I18N[language];
   const sectionMeta = t.sectionTitles.qna;
 
@@ -87,11 +86,16 @@ export const QnaSection: React.FC = () => {
 
     setFormError('');
     // Hanya membuat objek sementara di memori untuk langsung dikirim ke WA (TIDAK disimpan)
-    const transient = submitQnaQuestion({
+    const now = new Date();
+    const transient: QnaSubmissionItem = {
+      id: `qna-${Date.now()}`,
+      ticketCode: `QNA-${String(Math.floor(1000 + Math.random() * 9000))}`,
       categoryId,
-      alias,
-      question,
-    });
+      alias: alias.trim() || 'Anonim',
+      question: question.trim(),
+      submittedAt: now.toISOString(),
+      status: 'Diterima Konselor',
+    };
     setEphemeralSent(transient);
 
     const waUrl = buildWhatsAppUrl(
@@ -380,7 +384,22 @@ export const QnaSection: React.FC = () => {
 
         {/* FAQ Accordion List */}
         <div className="space-y-2 sm:space-y-2.5">
-          {filteredFaqs.map((faq) => {
+          {cmsLoading && faqs.length === 0 ? (
+            <div className="p-6 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0c162e] flex items-center justify-center gap-2 text-xs sm:text-sm text-slate-600 dark:text-slate-300">
+              <Loader2 size={16} className="animate-spin text-blue-600 dark:text-sky-400" />
+              <span>Memuat daftar FAQ dari database...</span>
+            </div>
+          ) : filteredFaqs.length === 0 ? (
+            <div className="p-6 rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 bg-white/60 dark:bg-[#0c162e]/60 text-center space-y-1">
+              <p className="text-sm font-semibold text-slate-800 dark:text-slate-200">
+                Belum ada FAQ pada kategori ini di database.
+              </p>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Silakan ajukan pertanyaan langsung ke konselor via form WhatsApp di atas.
+              </p>
+            </div>
+          ) : (
+            filteredFaqs.map((faq) => {
             const isOpen = expandedFaqId === faq.id;
             return (
               <div
@@ -441,7 +460,8 @@ export const QnaSection: React.FC = () => {
                 )}
               </div>
             );
-          })}
+            })
+          )}
         </div>
       </section>
 

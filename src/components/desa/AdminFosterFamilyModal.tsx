@@ -8,10 +8,14 @@ import {
 } from '../../types';
 import {
   ADMIN_RELAWAN_NAME,
+  STUNTING_SD_CHART_COLORS,
+  STUNTING_SD_PRESET_RANGES,
   buildMonthlyGrowthPoint,
   calculateBmi,
+  formatGrowthAgeLabel,
+  formatManualSdValue,
+  formatSdRangeLabel,
 } from '../../utils/childGrowthHelpers';
-import { calculateHeightForAgeZScore, formatZScore } from '../../utils/whoZScore';
 
 interface AdminFosterFamilyModalProps {
   isOpen: boolean;
@@ -20,6 +24,67 @@ interface AdminFosterFamilyModalProps {
   onClose: () => void;
   onSave: (family: HarmonyFosterFamily) => Promise<void>;
 }
+
+interface EditableGrowthRow {
+  month: number;
+  monthLabel: string;
+  weightKg: string;
+  heightCm: string;
+  bmi: string;
+  sdBbu: string;
+  sdBbuLabel: string;
+  sdPbu: string;
+  sdPbuLabel: string;
+  sdImtu: string;
+  sdImtuLabel: string;
+}
+
+const toEditableRow = (pt: StuntingChildMonthlyPoint): EditableGrowthRow => {
+  const sdBbuNum = typeof pt.sdBbu === 'number' && Number.isFinite(pt.sdBbu) ? pt.sdBbu : undefined;
+  const sdPbuNum =
+    typeof pt.sdPbu === 'number' && Number.isFinite(pt.sdPbu)
+      ? pt.sdPbu
+      : typeof pt.zScore === 'number' && Number.isFinite(pt.zScore)
+        ? pt.zScore
+        : undefined;
+  const sdImtuNum =
+    typeof pt.sdImtu === 'number' && Number.isFinite(pt.sdImtu) ? pt.sdImtu : undefined;
+
+  return {
+    month: pt.month,
+    monthLabel: pt.monthLabel || '',
+    weightKg: String(pt.weightKg ?? ''),
+    heightCm: String(pt.heightCm ?? ''),
+    bmi: String(pt.bmi ?? ''),
+    sdBbu: sdBbuNum !== undefined ? String(sdBbuNum) : '',
+    sdBbuLabel: pt.sdBbuLabel || (sdBbuNum !== undefined ? formatSdRangeLabel(sdBbuNum) : ''),
+    sdPbu: sdPbuNum !== undefined ? String(sdPbuNum) : '',
+    sdPbuLabel: pt.sdPbuLabel || (sdPbuNum !== undefined ? formatSdRangeLabel(sdPbuNum) : ''),
+    sdImtu: sdImtuNum !== undefined ? String(sdImtuNum) : '',
+    sdImtuLabel: pt.sdImtuLabel || (sdImtuNum !== undefined ? formatSdRangeLabel(sdImtuNum) : ''),
+  };
+};
+
+const createEmptyManualRow = (month: number, monthLabel = ''): EditableGrowthRow => ({
+  month,
+  monthLabel,
+  weightKg: '',
+  heightCm: '',
+  bmi: '',
+  sdBbu: '',
+  sdBbuLabel: '',
+  sdPbu: '',
+  sdPbuLabel: '',
+  sdImtu: '',
+  sdImtuLabel: '',
+});
+
+const parseOptionalNum = (val: string): number | undefined => {
+  const cleaned = val.trim().replace(',', '.');
+  if (!cleaned) return undefined;
+  const num = Number(cleaned);
+  return Number.isFinite(num) ? num : undefined;
+};
 
 export const AdminFosterFamilyModal: React.FC<AdminFosterFamilyModalProps> = ({
   isOpen,
@@ -39,7 +104,7 @@ export const AdminFosterFamilyModal: React.FC<AdminFosterFamilyModalProps> = ({
   const [baselineMetric, setBaselineMetric] = useState('');
   const [currentMetric, setCurrentMetric] = useState('');
   const [interventionsText, setInterventionsText] = useState('');
-  const [monthlyRows, setMonthlyRows] = useState<StuntingChildMonthlyPoint[]>([]);
+  const [monthlyRows, setMonthlyRows] = useState<EditableGrowthRow[]>([]);
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -59,64 +124,100 @@ export const AdminFosterFamilyModal: React.FC<AdminFosterFamilyModalProps> = ({
       setInterventionsText(editingFamily.interventions.join('\n'));
       setMonthlyRows(
         editingFamily.monthlyGrowth && editingFamily.monthlyGrowth.length > 0
-          ? editingFamily.monthlyGrowth
-          : [
-              buildMonthlyGrowthPoint(1, 50.0, 3.2),
-              buildMonthlyGrowthPoint(2, 53.5, 4.1),
-              buildMonthlyGrowthPoint(3, 56.8, 4.9),
-            ]
+          ? editingFamily.monthlyGrowth.map(toEditableRow)
+          : [createEmptyManualRow(9, 'April')]
       );
     } else {
       const nextCat = defaultCategory;
       setCategory(nextCat);
       setChildSex('L');
-      setCodeName(nextCat === 'stunting' ? 'Anak Asuh Baru' : 'Ibu KEK Baru');
-      setInitials(nextCat === 'stunting' ? 'An. M.A.P' : 'Ibu N.L.S');
+      setCodeName(nextCat === 'stunting' ? 'Anak Asuh 01' : 'Ibu KEK 01');
+      setInitials(nextCat === 'stunting' ? 'An. ...' : 'Ibu ...');
       setBanjar('Banjar Dinas Sari Mekar');
       setStatusLabel(nextCat === 'stunting' ? 'Progres Baik' : 'Pemulihan Intensif');
       setProgressPct(70);
       setBaselineMetric(
-        nextCat === 'stunting'
-          ? 'Bln 1: PB 50.0 cm · BB 3.2 kg · IMT 12.8'
-          : 'LILA awal 21.5 cm · Hb 10.2 g/dL'
+        nextCat === 'stunting' ? '' : 'LILA awal ... cm · Hb ... g/dL'
       );
       setCurrentMetric(
-        nextCat === 'stunting'
-          ? 'Bln 3: PB 56.8 cm · BB 4.9 kg · IMT 15.2'
-          : 'LILA kini 23.4 cm · Hb 11.4 g/dL'
+        nextCat === 'stunting' ? '' : 'LILA kini ... cm · Hb ... g/dL'
       );
       setInterventionsText(
         nextCat === 'stunting'
-          ? 'PMT Protein Hewani harian\nPemantauan TB, BB & IMT bulanan Posyandu'
+          ? 'PMT Protein Hewani harian\nPemantauan BB/U, PB/U & IMT/U manual di Posyandu'
           : 'PMT Ibu Hamil KEK terpantau\nSuplementasi TTD & asam folat rutin'
       );
-      setMonthlyRows([
-        buildMonthlyGrowthPoint(1, 50.0, 3.2),
-        buildMonthlyGrowthPoint(2, 53.5, 4.1),
-        buildMonthlyGrowthPoint(3, 56.8, 4.9),
-      ]);
+      setMonthlyRows([createEmptyManualRow(9, 'April')]);
     }
   }, [isOpen, editingFamily, defaultCategory]);
 
   if (!isOpen) return null;
 
-  const handleUpdateMonthRow = (
+  const updateRowField = (
     idx: number,
-    field: 'heightCm' | 'weightKg',
-    rawValue: string
+    field: keyof EditableGrowthRow,
+    value: string
   ) => {
-    const num = parseFloat(rawValue);
     setMonthlyRows((prev) =>
       prev.map((row, i) => {
         if (i !== idx) return row;
-        const heightCm = field === 'heightCm' && Number.isFinite(num) ? num : row.heightCm;
-        const weightKg = field === 'weightKg' && Number.isFinite(num) ? num : row.weightKg;
-        return {
-          ...row,
-          heightCm,
-          weightKg,
-          bmi: calculateBmi(weightKg, heightCm),
-        };
+        const next: EditableGrowthRow = { ...row, [field]: value };
+
+        if (field === 'month') {
+          const parsed = Math.max(0, Math.min(72, Math.round(Number(value) || 0)));
+          next.month = parsed;
+        }
+
+        // Auto-recompute BMI (2 decimals) whenever weight or height changes
+        if (field === 'weightKg' || field === 'heightCm') {
+          const w = parseOptionalNum(next.weightKg);
+          const h = parseOptionalNum(next.heightCm);
+          if (w !== undefined && h !== undefined && w > 0 && h > 0) {
+            next.bmi = String(calculateBmi(w, h));
+          }
+        }
+
+        if (field === 'sdBbu') {
+          const num = parseOptionalNum(value);
+          if (num !== undefined && !next.sdBbuLabel.trim()) {
+            next.sdBbuLabel = formatSdRangeLabel(num);
+          }
+        }
+        if (field === 'sdPbu') {
+          const num = parseOptionalNum(value);
+          if (num !== undefined && !next.sdPbuLabel.trim()) {
+            next.sdPbuLabel = formatSdRangeLabel(num);
+          }
+        }
+        if (field === 'sdImtu') {
+          const num = parseOptionalNum(value);
+          if (num !== undefined && !next.sdImtuLabel.trim()) {
+            next.sdImtuLabel = formatSdRangeLabel(num);
+          }
+        }
+
+        return next;
+      })
+    );
+  };
+
+  const applySdPreset = (
+    idx: number,
+    metric: 'bbu' | 'pbu' | 'imtu',
+    presetLabel: string
+  ) => {
+    const preset = STUNTING_SD_PRESET_RANGES.find((p) => p.label === presetLabel);
+    if (!preset) return;
+    setMonthlyRows((prev) =>
+      prev.map((row, i) => {
+        if (i !== idx) return row;
+        if (metric === 'bbu') {
+          return { ...row, sdBbu: String(preset.sdValue), sdBbuLabel: preset.label };
+        }
+        if (metric === 'pbu') {
+          return { ...row, sdPbu: String(preset.sdValue), sdPbuLabel: preset.label };
+        }
+        return { ...row, sdImtu: String(preset.sdValue), sdImtuLabel: preset.label };
       })
     );
   };
@@ -124,10 +225,8 @@ export const AdminFosterFamilyModal: React.FC<AdminFosterFamilyModalProps> = ({
   const handleAddMonthRow = () => {
     setMonthlyRows((prev) => {
       const last = prev[prev.length - 1];
-      const nextMonth = last ? last.month + 1 : 1;
-      const nextHeight = last ? Math.round((last.heightCm + 1.5) * 10) / 10 : 50;
-      const nextWeight = last ? Math.round((last.weightKg + 0.4) * 10) / 10 : 3.2;
-      return [...prev, buildMonthlyGrowthPoint(nextMonth, nextHeight, nextWeight)];
+      const nextMonth = last ? Math.min(72, last.month + 1) : 9;
+      return [...prev, createEmptyManualRow(nextMonth, '')];
     });
   };
 
@@ -150,35 +249,62 @@ export const AdminFosterFamilyModal: React.FC<AdminFosterFamilyModalProps> = ({
       .filter(Boolean);
 
     const isStunting = category === 'stunting';
-    const sortedPoints = isStunting
-      ? [...monthlyRows]
-          .sort((a, b) => a.month - b.month)
-          .map((pt, idx) => buildMonthlyGrowthPoint(idx + 1, pt.heightCm, pt.weightKg))
-      : undefined;
+    let sortedPoints: StuntingChildMonthlyPoint[] | undefined;
+
+    if (isStunting) {
+      const builtMap = new Map<number, StuntingChildMonthlyPoint>();
+      for (const row of monthlyRows) {
+        const w = parseOptionalNum(row.weightKg);
+        const h = parseOptionalNum(row.heightCm);
+        if (w === undefined || h === undefined || w <= 0 || h <= 0) {
+          setErrorMsg(
+            `Usia ${row.month} bulan: Berat Badan (kg) dan Panjang/Tinggi Badan (cm) wajib diisi angka valid.`
+          );
+          return;
+        }
+        const pt = buildMonthlyGrowthPoint(row.month, h, w, {
+          monthLabel: row.monthLabel.trim() || undefined,
+          bmi: parseOptionalNum(row.bmi),
+          sdBbu: parseOptionalNum(row.sdBbu),
+          sdPbu: parseOptionalNum(row.sdPbu),
+          sdImtu: parseOptionalNum(row.sdImtu),
+          sdBbuLabel: row.sdBbuLabel.trim() || undefined,
+          sdPbuLabel: row.sdPbuLabel.trim() || undefined,
+          sdImtuLabel: row.sdImtuLabel.trim() || undefined,
+        });
+        builtMap.set(pt.month, pt);
+      }
+
+      sortedPoints = Array.from(builtMap.values()).sort((a, b) => a.month - b.month);
+      if (sortedPoints.length === 0) {
+        setErrorMsg('Tambahkan minimal 1 titik pengukuran usia anak.');
+        return;
+      }
+    }
 
     const firstPt = sortedPoints?.[0];
     const latestPt = sortedPoints?.[sortedPoints.length - 1];
 
-    const firstZ =
-      isStunting && firstPt
-        ? formatZScore(calculateHeightForAgeZScore(firstPt.month, firstPt.heightCm, childSex))
-        : '';
-    const latestZ =
-      isStunting && latestPt
-        ? formatZScore(calculateHeightForAgeZScore(latestPt.month, latestPt.heightCm, childSex))
-        : '';
+    const formatPtSummary = (pt: StuntingChildMonthlyPoint) => {
+      const prefix = formatGrowthAgeLabel(pt.month, pt.monthLabel);
+      const bbuSd = pt.sdBbu !== undefined ? ` (${formatManualSdValue(pt.sdBbu)})` : '';
+      const pbuSd = pt.sdPbu !== undefined ? ` (${formatManualSdValue(pt.sdPbu)})` : '';
+      const imtuSd = pt.sdImtu !== undefined ? ` (${formatManualSdValue(pt.sdImtu)})` : '';
+      return `${prefix}: BB ${pt.weightKg} kg${bbuSd} · PB ${pt.heightCm} cm${pbuSd} · IMT ${pt.bmi}${imtuSd}`;
+    };
 
     const computedBaseline =
       isStunting && firstPt
-        ? `Bln ${firstPt.month}: PB ${firstPt.heightCm} cm (${firstZ}) · BB ${firstPt.weightKg} kg · IMT ${firstPt.bmi}`
+        ? formatPtSummary(firstPt)
         : baselineMetric.trim() || 'Baseline terdata';
 
     const computedCurrent =
       isStunting && latestPt
-        ? `Bln ${latestPt.month}: TB ${latestPt.heightCm} cm (${latestZ}) · BB ${latestPt.weightKg} kg · IMT ${latestPt.bmi}`
+        ? formatPtSummary(latestPt)
         : currentMetric.trim() || 'Kondisi terkini terpantau';
 
-    const ageMonths = isStunting && sortedPoints ? sortedPoints.length : undefined;
+    const ageMonths =
+      isStunting && latestPt ? Math.max(1, Math.min(72, latestPt.month || 1)) : undefined;
 
     const payload: HarmonyFosterFamily = {
       id: editingFamily?.id || `fam-${category}-${Date.now()}`,
@@ -224,7 +350,7 @@ export const AdminFosterFamilyModal: React.FC<AdminFosterFamilyModalProps> = ({
       onClick={onClose}
     >
       <div
-        className="w-full sm:max-w-2xl max-h-[92dvh] flex flex-col rounded-t-3xl sm:rounded-3xl bg-white dark:bg-[#0c162e] border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-slate-100 shadow-2xl overflow-hidden"
+        className="w-full sm:max-w-3xl max-h-[92dvh] flex flex-col rounded-t-3xl sm:rounded-3xl bg-white dark:bg-[#0c162e] border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-slate-100 shadow-2xl overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         <header className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 shrink-0">
@@ -265,14 +391,14 @@ export const AdminFosterFamilyModal: React.FC<AdminFosterFamilyModalProps> = ({
                 onChange={(e) => setCategory(e.target.value as 'stunting' | 'ibu-hamil-kek')}
                 className="w-full min-h-[42px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-slate-900 dark:text-white"
               >
-                <option value="stunting">Kasus Stunting (Anak · Grafik Bulanan)</option>
+                <option value="stunting">Kasus Stunting (Anak · Manual SD)</option>
                 <option value="ibu-hamil-kek">Ibu Hamil KEK</option>
               </select>
             </label>
 
             <label className="space-y-1">
               <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-                Label Kode (mis. Anak Asuh 04)
+                Label Kode (mis. Anak Asuh 01)
               </span>
               <input
                 type="text"
@@ -369,25 +495,28 @@ export const AdminFosterFamilyModal: React.FC<AdminFosterFamilyModalProps> = ({
               </label>
             </div>
           ) : (
-            <div className="space-y-2.5 p-3.5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/50">
+            <div className="space-y-3 p-3.5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/50">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <div className="text-xs font-bold text-slate-900 dark:text-white">
-                    Data Kurva Bulanan (TB cm · BB kg · IMT &amp; Z-Score WHO Otomatis)
+                    Input Manual Standar Deviasi (SD) Per Usia
                   </div>
                   <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                    Total {monthlyRows.length} bulan terdata
+                    Grafik otomatis mulai dari sumbu usia 0 bln · Warna garis:{' '}
+                    <span className="font-bold text-blue-600 dark:text-blue-400">BB/U Biru</span>,{' '}
+                    <span className="font-bold text-green-600 dark:text-green-400">PB/U Hijau</span>,{' '}
+                    <span className="font-bold text-yellow-700 dark:text-yellow-400">IMT/U Kuning</span>
                   </div>
                 </div>
                 <div className="flex items-center gap-2">
                   <select
-                    aria-label="Jenis Kelamin Anak (Standar WHO)"
+                    aria-label="Jenis Kelamin Anak"
                     value={childSex}
                     onChange={(e) => setChildSex(e.target.value as ChildSex)}
                     className="min-h-[34px] px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold"
                   >
-                    <option value="L">Laki-laki (WHO)</option>
-                    <option value="P">Perempuan (WHO)</option>
+                    <option value="L">Laki-laki</option>
+                    <option value="P">Perempuan</option>
                   </select>
                   <button
                     type="button"
@@ -395,62 +524,199 @@ export const AdminFosterFamilyModal: React.FC<AdminFosterFamilyModalProps> = ({
                     className="min-h-[34px] px-2.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold flex items-center gap-1 cursor-pointer"
                   >
                     <Plus size={14} />
-                    <span>Tambah Bulan</span>
+                    <span>Tambah Usia</span>
                   </button>
                 </div>
               </div>
 
-              <div className="max-h-52 overflow-y-auto space-y-2 pr-1">
-                {monthlyRows.map((row, idx) => {
-                  const z = calculateHeightForAgeZScore(idx + 1, row.heightCm, childSex);
-                  return (
-                    <div
-                      key={idx}
-                      className="grid grid-cols-12 gap-1.5 items-center bg-white dark:bg-[#0c162e] p-2 rounded-xl border border-slate-200 dark:border-slate-800"
-                    >
-                      <div className="col-span-2 text-xs font-bold text-slate-700 dark:text-slate-300">
-                        Bln {idx + 1}
-                      </div>
-                      <div className="col-span-3">
+              <div className="max-h-72 overflow-y-auto space-y-2.5 pr-1">
+                {monthlyRows.map((row, idx) => (
+                  <div
+                    key={idx}
+                    className="p-3 rounded-xl bg-white dark:bg-[#0c162e] border border-slate-200 dark:border-slate-800 space-y-2.5"
+                  >
+                    {/* Row Header: Age in months + Calendar Month Name + Remove */}
+                    <div className="flex items-center gap-2">
+                      <label className="flex items-center gap-1.5 text-[11px] font-semibold">
+                        <span className="text-slate-500">Usia (bln):</span>
                         <input
                           type="number"
-                          step="0.1"
-                          value={row.heightCm}
-                          onChange={(e) => handleUpdateMonthRow(idx, 'heightCm', e.target.value)}
-                          aria-label={`Tinggi bulan ${idx + 1}`}
-                          className="w-full px-2 py-1.5 rounded-lg border border-red-200 dark:border-red-900 bg-transparent text-xs tabular-nums"
+                          min={0}
+                          max={72}
+                          value={row.month}
+                          onChange={(e) => updateRowField(idx, 'month', e.target.value)}
+                          className="w-16 px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-xs font-bold tabular-nums"
                         />
-                      </div>
-                      <div className="col-span-3">
-                        <input
-                          type="number"
-                          step="0.1"
-                          value={row.weightKg}
-                          onChange={(e) => handleUpdateMonthRow(idx, 'weightKg', e.target.value)}
-                          aria-label={`Berat bulan ${idx + 1}`}
-                          className="w-full px-2 py-1.5 rounded-lg border border-emerald-200 dark:border-emerald-900 bg-transparent text-xs tabular-nums"
-                        />
-                      </div>
-                      <div className="col-span-3 text-[11px] font-bold text-center leading-tight tabular-nums">
-                        <div className="text-blue-600 dark:text-blue-400">IMT {row.bmi}</div>
-                        <div className={z < -2 ? 'text-amber-700 dark:text-amber-400' : 'text-emerald-700 dark:text-emerald-400'}>
-                          {formatZScore(z)}
+                      </label>
+                      <input
+                        type="text"
+                        value={row.monthLabel}
+                        onChange={(e) => updateRowField(idx, 'monthLabel', e.target.value)}
+                        placeholder="Bulan (mis. April)"
+                        className="flex-1 min-w-0 px-2.5 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-xs"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveMonthRow(idx)}
+                        disabled={monthlyRows.length <= 1}
+                        aria-label={`Hapus pencatatan usia ${row.month} bulan`}
+                        className="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 disabled:opacity-30 cursor-pointer shrink-0"
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </div>
+
+                    {/* 3 Indices Grid: BIRU (BB/U), HIJAU (PB/U), KUNING (IMT/U) */}
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-[11px]">
+                      {/* BIRU: BB/U */}
+                      <div className="p-2 rounded-lg border border-blue-200 dark:border-blue-900/60 bg-blue-50/50 dark:bg-blue-950/20 space-y-1.5">
+                        <div className="font-bold text-blue-700 dark:text-blue-400 flex items-center gap-1">
+                          <span
+                            className="w-2 h-2 rounded-full"
+                            style={{ backgroundColor: STUNTING_SD_CHART_COLORS.bbu }}
+                          />
+                          <span>BB/U (Biru)</span>
                         </div>
-                      </div>
-                      <div className="col-span-1 flex justify-end">
-                        <button
-                          type="button"
-                          onClick={() => handleRemoveMonthRow(idx)}
-                          disabled={monthlyRows.length <= 1}
-                          aria-label={`Hapus bulan ${idx + 1}`}
-                          className="p-1 rounded-lg text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 disabled:opacity-30 cursor-pointer"
+                        <div className="grid grid-cols-2 gap-1.5">
+                          <input
+                            type="number"
+                            step="0.01"
+                            value={row.weightKg}
+                            onChange={(e) => updateRowField(idx, 'weightKg', e.target.value)}
+                            placeholder="kg (4.55)"
+                            aria-label={`Berat kg usia ${row.month}`}
+                            className="w-full px-2 py-1 rounded-md border border-blue-200 dark:border-blue-800 bg-white dark:bg-slate-900 tabular-nums"
+                          />
+                          <input
+                            type="number"
+                            step="0.1"
+                            min={-5}
+                            max={5}
+                            value={row.sdBbu}
+                            onChange={(e) => updateRowField(idx, 'sdBbu', e.target.value)}
+                            placeholder="SD (-3.3)"
+                            aria-label={`SD BB/U usia ${row.month}`}
+                            className="w-full px-2 py-1 rounded-md border border-blue-200 dark:border-blue-800 bg-white dark:bg-slate-900 tabular-nums"
+                          />
+                        </div>
+                        <select
+                          value=""
+                          onChange={(e) => applySdPreset(idx, 'bbu', e.target.value)}
+                          aria-label={`Pilih rentang SD BB/U usia ${row.month}`}
+                          className="w-full px-1.5 py-1 rounded-md border border-blue-200 dark:border-blue-800 bg-white dark:bg-slate-900 text-[10px]"
                         >
-                          <Trash2 size={14} />
-                        </button>
+                          <option value="">
+                            {row.sdBbuLabel ? `Rentang: ${row.sdBbuLabel}` : 'Preset rentang SD...'}
+                          </option>
+                          {STUNTING_SD_PRESET_RANGES.map((p) => (
+                            <option key={p.label} value={p.label}>
+                              {p.label} ({p.sdValue > 0 ? '+' : ''}
+                              {p.sdValue})
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      {/* HIJAU: PB/U */}
+                      <div className="p-2 rounded-lg border border-green-200 dark:border-green-900/60 bg-green-50/50 dark:bg-green-950/20 space-y-1.5">
+                        <div className="font-bold text-green-700 dark:text-green-400 flex items-center gap-1">
+                          <span
+                            className="w-2 h-2 rounded-full"
+                            style={{ backgroundColor: STUNTING_SD_CHART_COLORS.pbu }}
+                          />
+                          <span>PB/U (Hijau)</span>
+                        </div>
+                        <div className="grid grid-cols-2 gap-1.5">
+                          <input
+                            type="number"
+                            step="0.1"
+                            value={row.heightCm}
+                            onChange={(e) => updateRowField(idx, 'heightCm', e.target.value)}
+                            placeholder="cm (67)"
+                            aria-label={`Panjang cm usia ${row.month}`}
+                            className="w-full px-2 py-1 rounded-md border border-green-200 dark:border-green-800 bg-white dark:bg-slate-900 tabular-nums"
+                          />
+                          <input
+                            type="number"
+                            step="0.1"
+                            min={-5}
+                            max={5}
+                            value={row.sdPbu}
+                            onChange={(e) => updateRowField(idx, 'sdPbu', e.target.value)}
+                            placeholder="SD (-2.5)"
+                            aria-label={`SD PB/U usia ${row.month}`}
+                            className="w-full px-2 py-1 rounded-md border border-green-200 dark:border-green-800 bg-white dark:bg-slate-900 tabular-nums"
+                          />
+                        </div>
+                        <select
+                          value=""
+                          onChange={(e) => applySdPreset(idx, 'pbu', e.target.value)}
+                          aria-label={`Pilih rentang SD PB/U usia ${row.month}`}
+                          className="w-full px-1.5 py-1 rounded-md border border-green-200 dark:border-green-800 bg-white dark:bg-slate-900 text-[10px]"
+                        >
+                          <option value="">
+                            {row.sdPbuLabel ? `Rentang: ${row.sdPbuLabel}` : 'Preset rentang SD...'}
+                          </option>
+                          {STUNTING_SD_PRESET_RANGES.map((p) => (
+                            <option key={p.label} value={p.label}>
+                              {p.label} ({p.sdValue > 0 ? '+' : ''}
+                              {p.sdValue})
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      {/* KUNING: IMT/U */}
+                      <div className="p-2 rounded-lg border border-yellow-300 dark:border-yellow-900/60 bg-yellow-50/60 dark:bg-yellow-950/20 space-y-1.5">
+                        <div className="font-bold text-yellow-800 dark:text-yellow-300 flex items-center gap-1">
+                          <span
+                            className="w-2 h-2 rounded-full"
+                            style={{ backgroundColor: STUNTING_SD_CHART_COLORS.imtu }}
+                          />
+                          <span>IMT/U (Kuning)</span>
+                        </div>
+                        <div className="grid grid-cols-2 gap-1.5">
+                          <input
+                            type="number"
+                            step="0.01"
+                            value={row.bmi}
+                            onChange={(e) => updateRowField(idx, 'bmi', e.target.value)}
+                            placeholder="IMT (10.14)"
+                            aria-label={`IMT usia ${row.month}`}
+                            className="w-full px-2 py-1 rounded-md border border-yellow-300 dark:border-yellow-800 bg-white dark:bg-slate-900 tabular-nums"
+                          />
+                          <input
+                            type="number"
+                            step="0.1"
+                            min={-5}
+                            max={5}
+                            value={row.sdImtu}
+                            onChange={(e) => updateRowField(idx, 'sdImtu', e.target.value)}
+                            placeholder="SD (-3.3)"
+                            aria-label={`SD IMT/U usia ${row.month}`}
+                            className="w-full px-2 py-1 rounded-md border border-yellow-300 dark:border-yellow-800 bg-white dark:bg-slate-900 tabular-nums"
+                          />
+                        </div>
+                        <select
+                          value=""
+                          onChange={(e) => applySdPreset(idx, 'imtu', e.target.value)}
+                          aria-label={`Pilih rentang SD IMT/U usia ${row.month}`}
+                          className="w-full px-1.5 py-1 rounded-md border border-yellow-300 dark:border-yellow-800 bg-white dark:bg-slate-900 text-[10px]"
+                        >
+                          <option value="">
+                            {row.sdImtuLabel ? `Rentang: ${row.sdImtuLabel}` : 'Preset rentang SD...'}
+                          </option>
+                          {STUNTING_SD_PRESET_RANGES.map((p) => (
+                            <option key={p.label} value={p.label}>
+                              {p.label} ({p.sdValue > 0 ? '+' : ''}
+                              {p.sdValue})
+                            </option>
+                          ))}
+                        </select>
                       </div>
                     </div>
-                  );
-                })}
+                  </div>
+                ))}
               </div>
             </div>
           )}
@@ -468,7 +734,8 @@ export const AdminFosterFamilyModal: React.FC<AdminFosterFamilyModalProps> = ({
           </label>
 
           <div className="text-[11px] text-slate-500 dark:text-slate-400">
-            Pengisi Data Otomatis: <strong className="text-slate-800 dark:text-slate-200">{ADMIN_RELAWAN_NAME}</strong>
+            Pengisi Data Otomatis:{' '}
+            <strong className="text-slate-800 dark:text-slate-200">{ADMIN_RELAWAN_NAME}</strong>
           </div>
 
           <div className="pt-3 border-t border-slate-200 dark:border-slate-800 flex items-center justify-end gap-2">
